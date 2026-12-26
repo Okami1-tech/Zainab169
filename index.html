@@ -1,0 +1,315 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>The Enchanted World of Sarauniya</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#100d24;font-family:Georgia,serif;color:white}
+#game{position:fixed;inset:0}
+canvas{display:block}
+#intro,#ending{
+ position:fixed;inset:0;z-index:5;display:flex;align-items:center;
+ justify-content:center;text-align:center;padding:25px;
+ background:radial-gradient(circle at center,#56317cdd,#100d24f5);
+}
+.panel{max-width:440px;padding:30px 24px;border:1px solid #f5c9ff77;
+ border-radius:28px;background:#241637d9;box-shadow:0 0 50px #e69cff44}
+h1{font-size:clamp(30px,8vw,48px);color:#ffd9f5;margin:10px 0}
+p{line-height:1.7;color:#f6e7ff}
+button{border:0;border-radius:30px;padding:15px 30px;
+ background:linear-gradient(120deg,#ff9bd5,#c58aff);color:#30133d;
+ font-weight:bold;font-size:16px;cursor:pointer;margin-top:12px}
+#hud{position:fixed;z-index:2;top:16px;left:50%;transform:translateX(-50%);
+ width:min(90%,420px);padding:12px 17px;border:1px solid #ffffff55;
+ border-radius:20px;background:#21152dcc;text-align:center;backdrop-filter:blur(8px)}
+#count{font-size:14px;color:#ffe0f7;margin-top:5px}
+#message{position:fixed;z-index:3;top:105px;left:50%;transform:translateX(-50%);
+ background:#21152de8;border:1px solid #ffcbf5;border-radius:20px;
+ padding:10px 18px;font-size:13px;text-align:center;max-width:90%;display:none}
+#controls{position:fixed;z-index:3;bottom:22px;left:0;right:0;
+ display:flex;justify-content:space-between;padding:0 25px;pointer-events:none}
+.pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);
+ gap:5px;pointer-events:auto}
+.pad button{margin:0;padding:0;border:1px solid #fff7;background:#4a2a68cc;
+ color:white;font-size:22px;touch-action:none}
+.pad button:active{background:#db8edc}
+#ending{display:none}
+.small{font-size:13px;color:#eac9f5}
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="intro">
+ <div class="panel">
+  <div style="font-size:55px">👑💎</div>
+  <h1>Sarauniya's Enchanted World</h1>
+  <p>A magical world awaits its queen. Three beautiful diamonds are waiting along the golden path.</p>
+  <p>Collect all three, then enter the glowing portal to discover your surprise.</p>
+  <button id="start">Enter Your World ✨</button>
+  <p class="small">Move using the arrows or the buttons on your screen.</p>
+ </div>
+</div>
+
+<div id="hud">
+ <div>👑 THE QUEEN'S ADVENTURE</div>
+ <div id="count">💎 Diamonds: 0 / 3</div>
+</div>
+<div id="message"></div>
+
+<div id="controls">
+ <div class="pad">
+  <span></span><button data-key="up">↑</button><span></span>
+  <button data-key="left">←</button><button data-key="down">↓</button><button data-key="right">→</button>
+ </div>
+ <div style="align-self:end;font-size:12px;color:#ffe0f7;text-shadow:0 2px 5px #000">Explore, my Queen ✨</div>
+</div>
+
+<div id="ending">
+ <div class="panel">
+  <div style="font-size:58px">💜👑💎</div>
+  <h1>You Made It, Queen!</h1>
+  <p>You found every diamond and reached the enchanted portal.</p>
+  <p>And here's your little reminder: you are precious, you are cherished, and you deserve beautiful things.</p>
+  <p>May Allah fill your life with light, protect your heart, and grant you happiness in this life and the next. Ameen. 🤲</p>
+  <p style="color:#ffd0ed;font-style:italic">With love, Muhammad ❤️</p>
+  <button onclick="location.reload()">Play Again ✨</button>
+ </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(() => {
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9c78c7);
+scene.fog = new THREE.Fog(0x9c78c7,35,90);
+
+const camera = new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,150);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.getElementById('game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffeaff,0x49345d,2));
+const sun=new THREE.DirectionalLight(0xffe5f7,2.5);
+sun.position.set(-10,20,12);sun.castShadow=true;scene.add(sun);
+
+const mat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const grass=mat(0x5eae85),soil=mat(0x553b68),stone=mat(0xe8c9ed),gold=mat(0xffd46a,.3,.65);
+const pink=mat(0xff8ecb),purple=mat(0x9e65ce),dark=mat(0x35213e),skin=mat(0xffd0b0);
+const white=mat(0xfff4fc),green=mat(0x287d60);
+
+function mesh(geo,material,x,y,z,parent=scene){
+ const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+
+// Floating island
+mesh(new THREE.CylinderGeometry(17,14,3,64),soil,0,-2,0);
+mesh(new THREE.CylinderGeometry(17,17,1,64),grass,0,-.3,0);
+const base=mesh(new THREE.CylinderGeometry(14,12,1,48),mat(0x3f795e),0,-1.8,0);
+base.scale.set(1,.5,1);
+
+// Path
+const pathMat=mat(0xd8b6d7);
+for(let i=0;i<13;i++){
+ const z=11-i*2.5;
+ const x=Math.sin(i*.48)*1.7;
+ const s=mesh(new THREE.CylinderGeometry(.8,.8,.12,8),pathMat,x,.28,z);
+ s.rotation.y=.2;
+}
+
+// Trees
+function tree(x,z,size=1){
+ const trunk=mesh(new THREE.CylinderGeometry(.2,.35,2.5,8),mat(0x765039),x,.9*size,z);
+ trunk.scale.setScalar(size);
+ const crown=mesh(new THREE.SphereGeometry(1.3,12,10),green,x,2.3*size,z);
+ crown.scale.set(size*1.1,size*1.25,size*1.1);
+ const top=mesh(new THREE.SphereGeometry(.9,12,10),mat(0x4e9d76),x+.35*size,2.9*size,z);
+ top.scale.setScalar(size);
+}
+[[-13,-9,1],[-14,5,.8],[13,-12,.9],[14,7,1],[-11,12,.8],[11,13,.9]].forEach(v=>tree(...v));
+
+// Flowers, scattered openly around edges
+function flower(x,z,color){
+ const stem=mesh(new THREE.CylinderGeometry(.035,.05,.6,6),green,x,.55,z);
+ const bloom=mesh(new THREE.SphereGeometry(.22,10,8),mat(color),x,.92,z);
+ bloom.scale.set(1,.7,1);
+}
+for(let i=0;i<30;i++){
+ const a=i*2.4,r=12+Math.sin(i*3)*2;
+ flower(Math.cos(a)*r,Math.sin(a)*r,[0xffa6d9,0xffe68a,0xc9a0ff][i%3]);
+}
+
+// Waterfall at the back
+const water=mesh(new THREE.BoxGeometry(2.3,4,.25),new THREE.MeshStandardMaterial({
+ color:0x8ee9ff,transparent:true,opacity:.6,emissive:0x42bfe9,emissiveIntensity:.4
+}),-8,1,-12);
+mesh(new THREE.CylinderGeometry(1.4,1.8,.2,20),mat(0x83d9e5),-8,-.1,-12);
+
+// Crowned lady
+const queen=new THREE.Group();scene.add(queen);
+const gown=mesh(new THREE.ConeGeometry(.95,2.5,32),pink,0,1.55,0,queen);
+gown.scale.set(1.1,1,1.1);
+mesh(new THREE.SphereGeometry(.48,24,20),skin,0,3.05,0,queen);
+mesh(new THREE.SphereGeometry(.53,24,16),mat(0x42223b),0,3.27,-.05,queen).scale.set(1.05,.7,1);
+mesh(new THREE.SphereGeometry(.46,20,16),mat(0xffd0b0),0,3.03,.12,queen);
+const hair=mesh(new THREE.SphereGeometry(.49,20,16),mat(0x332039),0,3.25,-.08,queen);
+hair.scale.set(1.05,.8,1);
+for(let side of [-1,1]){
+ const lock=mesh(new THREE.CylinderGeometry(.12,.17,.9,12),mat(0x332039),side*.42,2.85,-.05,queen);
+ lock.rotation.z=side*.1;
+ const eye=mesh(new THREE.SphereGeometry(.045,8,8),dark,side*.17,3.1,.54,queen);
+ const arm=mesh(new THREE.CylinderGeometry(.13,.17,1.25,12),pink,side*.83,2.05,0,queen);
+ arm.rotation.z=side*.65;
+ const hand=mesh(new THREE.SphereGeometry(.14,12,10),skin,side*1.22,1.55,.05,queen);
+ const shoe=mesh(new THREE.SphereGeometry(.22,12,10),dark,side*.28,.3,.15,queen);
+ shoe.scale.set(1,.5,1);
+}
+// Smile
+const smile=mesh(new THREE.TorusGeometry(.12,.025,8,16,Math.PI),mat(0xa84e6a),0,2.93,.55,queen);
+smile.rotation.z=Math.PI;
+// Crown band
+mesh(new THREE.CylinderGeometry(.39,.39,.13,24),gold,0,3.56,0,queen);
+for(let i=0;i<5;i++){
+ const angle=(i/5)*Math.PI*2;
+ const spike=mesh(new THREE.ConeGeometry(.12,.4,8),gold,Math.cos(angle)*.3,3.8,Math.sin(angle)*.3,queen);
+}
+mesh(new THREE.SphereGeometry(.12,12,12),mat(0xff66c9,.2,.3),0,3.78,.34,queen);
+
+// Diamond pedestals: THREE LARGE, OPENLY VISIBLE
+const diamondPositions=[[-7,0,2],[7,0,-7],[0,0,-19]];
+const diamonds=[];
+const crystalMat=new THREE.MeshStandardMaterial({
+ color:0x7df7ff,emissive:0x20dfff,emissiveIntensity:2.2,
+ metalness:.3,roughness:.15
+});
+diamondPositions.forEach((p,i)=>{
+ const pedestal=mesh(new THREE.CylinderGeometry(.85,.95,.35,24),gold,p[0],.48,p[2]);
+ const ring=mesh(new THREE.TorusGeometry(1,.045,8,40),mat(0xffe9a3,.25,.5),p[0],.72,p[2]);
+ ring.rotation.x=Math.PI/2;
+ const crystal=mesh(new THREE.OctahedronGeometry(.85,0),crystalMat,p[0],1.8,p[2]);
+ crystal.scale.set(.8,1.35,.8);
+ const beam=mesh(new THREE.CylinderGeometry(.16,.65,4.3,16,1,true),
+ new THREE.MeshBasicMaterial({color:0x9dfaff,transparent:true,opacity:.22,side:THREE.DoubleSide}),
+ p[0],3.9,p[2]);
+ const light=new THREE.PointLight(0x7ceeff,3,9);light.position.set(p[0],2.5,p[2]);scene.add(light);
+ const label=mesh(new THREE.SphereGeometry(.13,10,10),mat(0xffffff),p[0],5.9,p[2]);
+ diamonds.push({crystal,beam,light,position:new THREE.Vector3(p[0],0,p[2]),collected:false,pedestal,ring});
+});
+
+// Portal at the end of the path
+const portal=new THREE.Group();scene.add(portal);portal.position.set(0,.5,-27);
+const portalOuter=mesh(new THREE.TorusGeometry(2.2,.25,16,64),gold,0,2.4,0,portal);
+const portalInner=mesh(new THREE.TorusGeometry(1.8,.08,12,64),
+new THREE.MeshStandardMaterial({color:0xd889ff,emissive:0xb34aff,emissiveIntensity:2}),0,2.4,.03,portal);
+const portalCore=mesh(new THREE.CircleGeometry(1.75,48),
+new THREE.MeshBasicMaterial({color:0x8c40bd,transparent:true,opacity:.5,side:THREE.DoubleSide}),0,2.4,-.05,portal);
+portalCore.visible=false;
+const portalLight=new THREE.PointLight(0xc66bff,0,15);portalLight.position.set(0,3,-26);scene.add(portalLight);
+
+// Ambient stars
+const starGeo=new THREE.BufferGeometry(),starPositions=[];
+for(let i=0;i<350;i++){
+ starPositions.push((Math.random()-.5)*100,Math.random()*35+3,(Math.random()-.5)*100);
+}
+starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPositions,3));
+scene.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:.12,transparent:true,opacity:.8})));
+
+// Camera and movement
+queen.position.set(0,0,11);
+let keys={},started=false,finished=false,found=0;
+const speed=.13;
+const cameraOffset=new THREE.Vector3(0,8,13);
+const count=document.getElementById('count');
+const message=document.getElementById('message');
+
+function say(t){
+ message.textContent=t;message.style.display='block';
+ clearTimeout(say.timer);say.timer=setTimeout(()=>message.style.display='none',2500);
+}
+function collect(){
+ diamonds.forEach((d,i)=>{
+  if(d.collected)return;
+  if(queen.position.distanceTo(d.position)<2){
+   d.collected=true;found++;
+   d.crystal.visible=false;d.beam.visible=false;d.light.visible=false;
+   d.pedestal.material=mat(0x9e82b4);
+   d.ring.material=mat(0x9e82b4);
+   count.textContent=`💎 Diamonds: ${found} / 3`;
+   say(['One beautiful diamond! ✨','Two! The queen is almost there! 💜','All three diamonds collected! Find the portal! 👑'][found-1]);
+   if(found===3){
+    portalCore.visible=true;portalLight.intensity=4;
+    portalOuter.material=mat(0xffd66e,.2,.5);
+    say('The portal is open! Walk into the glowing doorway! ✨');
+   }
+  }
+ });
+}
+function checkPortal(){
+ if(found===3&&queen.position.distanceTo(new THREE.Vector3(0,0,-27))<3.8&&!finished){
+  finished=true;document.getElementById('ending').style.display='flex';
+ }
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ const t=performance.now()*.001;
+ diamonds.forEach((d,i)=>{
+  if(!d.collected){
+   d.crystal.rotation.y+=.018;
+   d.crystal.position.y=1.8+Math.sin(t*2+i)*.18;
+   d.beam.material.opacity=.17+Math.sin(t*2+i)*.06;
+  }
+ });
+ portalOuter.rotation.z=Math.sin(t)*.08;
+ portalInner.rotation.z=-t*.2;
+ if(started&&!finished){
+  let dx=0,dz=0;
+  if(keys.left||keys.ArrowLeft||keys.a)dx-=1;
+  if(keys.right||keys.ArrowRight||keys.d)dx+=1;
+  if(keys.up||keys.ArrowUp||keys.w)dz-=1;
+  if(keys.down||keys.ArrowDown||keys.s)dz+=1;
+  const length=Math.hypot(dx,dz)||1;
+  queen.position.x+=dx/length*speed;
+  queen.position.z+=dz/length*speed;
+  queen.position.x=THREE.MathUtils.clamp(queen.position.x,-14,14);
+  queen.position.z=THREE.MathUtils.clamp(queen.position.z,-31,15);
+  if(dx||dz)queen.rotation.y=Math.atan2(dx,dz);
+  queen.position.y=Math.sin(t*5)*.035;
+  collect();checkPortal();
+ }
+ const target=queen.position.clone().add(cameraOffset);
+ camera.position.lerp(target,.08);
+ camera.lookAt(queen.position.x,1.5,queen.position.z-3);
+ renderer.render(scene,camera);
+}
+animate();
+
+document.getElementById('start').onclick=()=>{
+ document.getElementById('intro').style.display='none';
+ started=true;
+ say('Your adventure begins, Queen Sarauniya! Find the three glowing diamonds. 💎');
+};
+
+addEventListener('keydown',e=>{keys[e.key]=true;});
+addEventListener('keyup',e=>{keys[e.key]=false;});
+document.querySelectorAll('[data-key]').forEach(btn=>{
+ const key=btn.dataset.key;
+ btn.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;});
+ ['pointerup','pointercancel','pointerleave'].forEach(ev=>
+ btn.addEventListener(ev,()=>keys[key]=false));
+});
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+})();
+</script>
+</body>
+</html>
